@@ -1,45 +1,72 @@
 import React from "react";
+import { PARTICIPANTS, GRAINE } from "./participants.js";
 
-// --- Encodage du tirage dans le lien -------------------------------------
-// Le résultat de chaque personne est stocké DANS son lien (après le #).
-// Pas de serveur, pas de base de données : le lien suffit.
-// Le texte est légèrement brouillé pour ne pas être lisible d'un coup d'œil
-// (ce n'est pas du chiffrement : c'est un jeu en famille, pas un coffre-fort).
-const KEY = "HoHoHo-SecretSanta";
+// --- Tirage au sort "figé" ---------------------------------------------
+// Le tirage est calculé à partir de la liste + de la GRAINE.
+// Même liste + même graine = même tirage, sur tous les téléphones.
 
-const scramble = (bytes) =>
-  bytes.map((b, i) => b ^ KEY.charCodeAt(i % KEY.length));
-
-const encode = (obj) => {
-  const bytes = scramble([...new TextEncoder().encode(JSON.stringify(obj))]);
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-};
-
-const decode = (str) => {
-  try {
-    const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
-    const bytes = scramble([...atob(b64)].map((c) => c.charCodeAt(0)));
-    return JSON.parse(new TextDecoder().decode(new Uint8Array(bytes)));
-  } catch {
-    return null;
+// Générateur aléatoire reproductible à partir d'un texte
+const seededRandom = (text) => {
+  let h = 1779033703 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    h = Math.imul(h ^ text.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
   }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 };
 
-const shuffle = (arr) => {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+const parsePeople = (text) =>
+  text
+    .split("\n")
+    .map((line) => {
+      const [name, household] = line.split(";");
+      return { name: name?.trim(), household: household?.trim() || "" };
+    })
+    .filter((p) => p.name);
+
+const computeDraw = (people, seed) => {
+  const names = people.map((p) => p.name.toLowerCase());
+  if (people.length < 2) return { error: "Il faut au moins 2 participants." };
+  if (new Set(names).size !== names.length)
+    return { error: "Deux participants ont le même nom : ajoute une initiale pour les distinguer." };
+
+  const random = seededRandom(seed + "|" + people.map((p) => p.name + ";" + p.household).join("|"));
+  const shuffle = (arr) => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  const allowed = (giver, receiver) =>
+    giver.name !== receiver.name &&
+    !(giver.household && giver.household === receiver.household);
+
+  for (let attempts = 0; attempts < 20000; attempts++) {
+    const receivers = shuffle(people);
+    if (people.every((g, i) => allowed(g, receivers[i]))) {
+      const draw = {};
+      people.forEach((g, i) => (draw[g.name] = receivers[i].name));
+      return { draw };
+    }
   }
-  return a;
+  return {
+    error: "Impossible de faire un tirage valide : un foyer regroupe trop de monde par rapport au reste du groupe.",
+  };
 };
 
+// --- Interface -----------------------------------------------------------
 const card = {
   background: "white",
-  padding: "20px",
+  padding: "24px",
   borderRadius: "12px",
   boxShadow: "0 1px 3px rgba(0,0,0,.08)",
 };
@@ -49,195 +76,89 @@ const button = {
   color: "white",
   border: "none",
   borderRadius: "8px",
-  padding: "10px 18px",
+  padding: "12px 20px",
   fontSize: "16px",
   cursor: "pointer",
 };
 
-// --- Page qu'ouvre chaque participant ------------------------------------
-function RevealPage({ data }) {
-  const [shown, setShown] = React.useState(false);
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#f1f5f9",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-        boxSizing: "border-box",
-      }}
-    >
-      <div style={{ ...card, maxWidth: "420px", width: "100%", textAlign: "center" }}>
-        <div style={{ fontSize: "48px" }}>🎅</div>
-        <h1 style={{ marginTop: 0 }}>Bonjour {data.g} !</h1>
-        {!shown ? (
-          <>
-            <p>Vérifie que personne ne regarde ton écran…</p>
-            <button style={button} onClick={() => setShown(true)}>
-              Découvrir à qui j'offre 🎁
-            </button>
-          </>
-        ) : (
-          <>
-            <p>🎁 Tu dois offrir un cadeau à :</p>
-            <h2 style={{ fontSize: "32px", color: "#c0392b" }}>{data.r}</h2>
-            <p style={{ color: "#64748b", fontSize: "14px" }}>
-              Chut, c'est un secret !
-            </p>
-          </>
-        )}
-      </div>
-    </div>
+export default function SecretSantaApp() {
+  const people = React.useMemo(() => parsePeople(PARTICIPANTS), []);
+  const { draw, error } = React.useMemo(() => computeDraw(people, GRAINE), [people]);
+  const sortedNames = React.useMemo(
+    () => people.map((p) => p.name).sort((a, b) => a.localeCompare(b, "fr")),
+    [people]
   );
-}
 
-// --- Page de l'organisateur ----------------------------------------------
-function OrganizerPage() {
-  const [participants, setParticipants] = React.useState(`Christian;Foyer1
-Annette;Foyer1
-Dany;Foyer2
-Mémé;Foyer3`);
-  const [results, setResults] = React.useState([]);
-  const [error, setError] = React.useState("");
-  const [copied, setCopied] = React.useState(null);
+  const [selected, setSelected] = React.useState("");
+  const [revealed, setRevealed] = React.useState(false);
 
-  const generate = () => {
-    setError("");
-    setResults([]);
-
-    const people = participants
-      .split("\n")
-      .map((line) => {
-        const [name, household] = line.split(";");
-        return { name: name?.trim(), household: household?.trim() || "" };
-      })
-      .filter((p) => p.name);
-
-    const names = people.map((p) => p.name.toLowerCase());
-    if (new Set(names).size !== names.length) {
-      setError("Deux participants ont le même nom : ajoute une initiale pour les distinguer.");
-      return;
-    }
-    if (people.length < 2) {
-      setError("Il faut au moins 2 participants.");
-      return;
-    }
-
-    // Même foyer = interdit, sauf si le foyer n'est pas renseigné.
-    const allowed = (giver, receiver) =>
-      giver.name !== receiver.name &&
-      !(giver.household && giver.household === receiver.household);
-
-    let receivers = [];
-    let valid = false;
-    for (let attempts = 0; attempts < 5000 && !valid; attempts++) {
-      receivers = shuffle(people);
-      valid = people.every((g, i) => allowed(g, receivers[i]));
-    }
-
-    if (!valid) {
-      setError(
-        "Impossible de faire un tirage valide : un foyer regroupe trop de monde par rapport au reste du groupe."
-      );
-      return;
-    }
-
-    const base = window.location.origin + window.location.pathname;
-    setResults(
-      people.map((giver, i) => ({
-        giver: giver.name,
-        link: `${base}#${encode({ g: giver.name, r: receivers[i].name })}`,
-      }))
-    );
-  };
-
-  const copy = async (text, index) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(index);
-      setTimeout(() => setCopied(null), 1500);
-    } catch {
-      window.prompt("Copie ce lien :", text);
-    }
+  const choose = (name) => {
+    setSelected(name);
+    setRevealed(false);
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f1f5f9", padding: "30px", boxSizing: "border-box" }}>
-      <div style={{ maxWidth: "900px", margin: "0 auto" }}>
-        <h1>🎅 Secret Santa en famille</h1>
-        <p>
-          Tirage au sort sans tomber sur soi-même ni sur quelqu'un de son foyer.
-          Chaque personne reçoit un lien personnel qui lui révèle son destinataire.
+    <div style={{ minHeight: "100vh", background: "#f1f5f9", padding: "30px 16px", boxSizing: "border-box" }}>
+      <div style={{ maxWidth: "520px", margin: "0 auto" }}>
+        <h1 style={{ textAlign: "center" }}>🎅 Secret Santa en famille</h1>
+        <p style={{ textAlign: "center", color: "#475569" }}>
+          Le tirage est fait : personne ne tombe sur soi-même ni sur quelqu'un de son foyer.
         </p>
 
-        <div style={card}>
-          <h2 style={{ marginTop: 0 }}>Participants</h2>
-          <p>
-            Une ligne par personne, format <code>Nom;Foyer</code>. Le foyer est facultatif.
-          </p>
-          <textarea
-            value={participants}
-            onChange={(e) => setParticipants(e.target.value)}
-            style={{ width: "100%", height: "220px", boxSizing: "border-box", fontSize: "15px", padding: "10px" }}
-          />
-          <div style={{ marginTop: "12px" }}>
-            <button style={button} onClick={generate}>
-              Générer le tirage
-            </button>
-          </div>
-          {error && <p style={{ color: "#c0392b", fontWeight: 600 }}>{error}</p>}
-        </div>
+        {error ? (
+          <div style={{ ...card, color: "#c0392b", fontWeight: 600 }}>{error}</div>
+        ) : (
+          <div style={card}>
+            <h2 style={{ marginTop: 0 }}>🤫 Consultation secrète</h2>
+            <p>Choisis ton prénom :</p>
+            <select
+              value={selected}
+              onChange={(e) => choose(e.target.value)}
+              style={{ width: "100%", padding: "12px", fontSize: "16px", borderRadius: "8px" }}
+            >
+              <option value="">— Qui es-tu ? —</option>
+              {sortedNames.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
 
-        {results.length > 0 && (
-          <div style={{ ...card, marginTop: "20px" }}>
-            <h2 style={{ marginTop: 0 }}>Liens à envoyer</h2>
-            <p style={{ color: "#64748b" }}>
-              Envoie à chacun <strong>uniquement son lien</strong> (SMS, WhatsApp, mail…).
-              Garde cette page ouverte jusqu'à ce que tout soit envoyé : si tu
-              relances le tirage, les anciens liens restent valables mais ne
-              correspondent plus au nouveau tirage.
-            </p>
-            {results.map((r, index) => (
+            {selected && (
               <div
-                key={index}
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  borderBottom: "1px solid #eee",
-                  padding: "10px 0",
-                  gap: "12px",
+                  marginTop: "20px",
+                  border: "1px solid #e2e8f0",
+                  padding: "20px",
+                  borderRadius: "10px",
+                  textAlign: "center",
                 }}
               >
-                <span style={{ fontWeight: 600 }}>{r.giver}</span>
-                <button
-                  style={{ ...button, background: copied === index ? "#16a34a" : "#334155", fontSize: "14px" }}
-                  onClick={() => copy(r.link, index)}
-                >
-                  {copied === index ? "Copié ✓" : "Copier son lien"}
-                </button>
+                <h3 style={{ marginTop: 0 }}>Bonjour {selected} !</h3>
+                {!revealed ? (
+                  <>
+                    <p>Vérifie que personne ne regarde ton écran…</p>
+                    <button style={button} onClick={() => setRevealed(true)}>
+                      Découvrir à qui j'offre 🎁
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>🎁 Tu dois offrir un cadeau à :</p>
+                    <h2 style={{ fontSize: "32px", color: "#c0392b", margin: "10px 0" }}>{draw[selected]}</h2>
+                    <button
+                      style={{ ...button, background: "#334155", fontSize: "14px", marginTop: "10px" }}
+                      onClick={() => choose("")}
+                    >
+                      Masquer
+                    </button>
+                  </>
+                )}
               </div>
-            ))}
+            )}
           </div>
         )}
       </div>
     </div>
   );
-}
-
-export default function SecretSantaApp() {
-  const [hash, setHash] = React.useState(window.location.hash.slice(1));
-
-  React.useEffect(() => {
-    const onHash = () => setHash(window.location.hash.slice(1));
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-
-  const data = hash ? decode(hash) : null;
-  if (data?.g && data?.r) return <RevealPage data={data} />;
-  return <OrganizerPage />;
 }
