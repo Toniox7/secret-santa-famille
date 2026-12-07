@@ -63,20 +63,20 @@ const computeDraw = (people, seed) => {
   };
 };
 
-// --- Limite de consultations (compteur gardé dans le navigateur) -------
+// --- Limite de consultations : 3 au TOTAL par appareil, tous prénoms confondus ---
 const MAX_VIEWS = 3;
-const viewsKey = (name) => `secret-santa:${GRAINE}:vues:${name}`;
-const getViews = (name) => {
+const VIEWS_KEY = `secret-santa:${GRAINE}:vues-total`;
+const getViews = () => {
   try {
-    return parseInt(localStorage.getItem(viewsKey(name)) || "0", 10) || 0;
+    return parseInt(localStorage.getItem(VIEWS_KEY) || "0", 10) || 0;
   } catch {
     return 0;
   }
 };
-const addView = (name) => {
-  const n = getViews(name) + 1;
+const addView = () => {
+  const n = getViews() + 1;
   try {
-    localStorage.setItem(viewsKey(name), String(n));
+    localStorage.setItem(VIEWS_KEY, String(n));
   } catch {
     /* stockage indisponible : on laisse passer */
   }
@@ -111,16 +111,16 @@ export default function SecretSantaApp() {
 
   const [selected, setSelected] = React.useState("");
   const [revealed, setRevealed] = React.useState(false);
-  const [views, setViews] = React.useState(0);
+  const [views, setViews] = React.useState(getViews);
 
   const choose = (name) => {
     setSelected(name);
     setRevealed(false);
-    setViews(name ? getViews(name) : 0);
+    setViews(getViews());
   };
 
   const reveal = () => {
-    const current = getViews(selected);
+    const current = getViews();
     if (current >= MAX_VIEWS) {
       setViews(current);
       return;
@@ -128,10 +128,10 @@ export default function SecretSantaApp() {
     const remaining = MAX_VIEWS - current - 1;
     const message =
       remaining === 0
-        ? `⚠️ Attention ${selected} : c'est ta DERNIÈRE consultation.\n\nNote bien le nom, tu ne pourras plus le revoir ensuite.\n\nAfficher le résultat ?`
-        : `⚠️ ${selected}, tu peux consulter ton résultat ${MAX_VIEWS} fois au maximum.\n\nAprès celle-ci, il te restera ${remaining} consultation${remaining > 1 ? "s" : ""}.\n\nAfficher le résultat ?`;
+        ? `⚠️ Attention : c'est ta DERNIÈRE consultation sur cet appareil.\n\nNote bien le nom, tu ne pourras plus rien consulter ensuite.\n\nAfficher le résultat de ${selected} ?`
+        : `⚠️ Tu peux faire ${MAX_VIEWS} consultations au total sur cet appareil, tous prénoms confondus.\n\nAprès celle-ci, il t'en restera ${remaining}.\n\nAfficher le résultat de ${selected} ?`;
     if (!window.confirm(message)) return;
-    setViews(addView(selected));
+    setViews(addView());
     setRevealed(true);
   };
 
@@ -203,7 +203,7 @@ export default function SecretSantaApp() {
                       >
                         <strong>⛔ Consultation bloquée</strong>
                         <p style={{ margin: "8px 0 0" }}>
-                          Tu as déjà vu ton résultat {MAX_VIEWS} fois sur cet appareil.
+                          Les {MAX_VIEWS} consultations autorisées sur cet appareil ont été utilisées.
                           En cas d'oubli, demande à l'organisateur.
                         </p>
                       </div>
@@ -211,7 +211,7 @@ export default function SecretSantaApp() {
                       <>
                         <p>Vérifie que personne ne regarde ton écran…</p>
                         <p style={{ color: "#64748b", fontSize: "14px" }}>
-                          Consultations restantes : <strong>{MAX_VIEWS - views}</strong> / {MAX_VIEWS}
+                          Consultations restantes sur cet appareil : <strong>{MAX_VIEWS - views}</strong> / {MAX_VIEWS}
                         </p>
                         <button style={button} onClick={reveal}>
                           Découvrir à qui j'offre 🎁
