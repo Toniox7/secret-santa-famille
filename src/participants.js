@@ -27,7 +27,6 @@ Lucas et Zoéline;Foyer3
 Antony;Foyer4
 Magali;Foyer4
 Jade et Jules;Foyer4
-Hadrien + copine;Foyer4
 Clarisse;Foyer5
 Robin;Foyer5
 Mathias;Foyer5
