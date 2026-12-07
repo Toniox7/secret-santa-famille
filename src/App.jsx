@@ -63,6 +63,26 @@ const computeDraw = (people, seed) => {
   };
 };
 
+// --- Limite de consultations (compteur gardé dans le navigateur) -------
+const MAX_VIEWS = 3;
+const viewsKey = (name) => `secret-santa:${GRAINE}:vues:${name}`;
+const getViews = (name) => {
+  try {
+    return parseInt(localStorage.getItem(viewsKey(name)) || "0", 10) || 0;
+  } catch {
+    return 0;
+  }
+};
+const addView = (name) => {
+  const n = getViews(name) + 1;
+  try {
+    localStorage.setItem(viewsKey(name), String(n));
+  } catch {
+    /* stockage indisponible : on laisse passer */
+  }
+  return n;
+};
+
 // --- Interface -----------------------------------------------------------
 const card = {
   background: "white",
@@ -91,11 +111,31 @@ export default function SecretSantaApp() {
 
   const [selected, setSelected] = React.useState("");
   const [revealed, setRevealed] = React.useState(false);
+  const [views, setViews] = React.useState(0);
 
   const choose = (name) => {
     setSelected(name);
     setRevealed(false);
+    setViews(name ? getViews(name) : 0);
   };
+
+  const reveal = () => {
+    const current = getViews(selected);
+    if (current >= MAX_VIEWS) {
+      setViews(current);
+      return;
+    }
+    const remaining = MAX_VIEWS - current - 1;
+    const message =
+      remaining === 0
+        ? `⚠️ Attention ${selected} : c'est ta DERNIÈRE consultation.\n\nNote bien le nom, tu ne pourras plus le revoir ensuite.\n\nAfficher le résultat ?`
+        : `⚠️ ${selected}, tu peux consulter ton résultat ${MAX_VIEWS} fois au maximum.\n\nAprès celle-ci, il te restera ${remaining} consultation${remaining > 1 ? "s" : ""}.\n\nAfficher le résultat ?`;
+    if (!window.confirm(message)) return;
+    setViews(addView(selected));
+    setRevealed(true);
+  };
+
+  const blocked = views >= MAX_VIEWS && !revealed;
 
   // Participants regroupés par foyer, pour la colonne de côté
   const households = React.useMemo(() => {
@@ -151,10 +191,29 @@ export default function SecretSantaApp() {
                     }}
                   >
                     <h3 style={{ marginTop: 0 }}>Bonjour {selected} !</h3>
-                    {!revealed ? (
+                    {blocked ? (
+                      <div
+                        style={{
+                          background: "#fef2f2",
+                          border: "1px solid #fca5a5",
+                          color: "#991b1b",
+                          borderRadius: "8px",
+                          padding: "14px",
+                        }}
+                      >
+                        <strong>⛔ Consultation bloquée</strong>
+                        <p style={{ margin: "8px 0 0" }}>
+                          Tu as déjà vu ton résultat {MAX_VIEWS} fois sur cet appareil.
+                          En cas d'oubli, demande à l'organisateur.
+                        </p>
+                      </div>
+                    ) : !revealed ? (
                       <>
                         <p>Vérifie que personne ne regarde ton écran…</p>
-                        <button style={button} onClick={() => setRevealed(true)}>
+                        <p style={{ color: "#64748b", fontSize: "14px" }}>
+                          Consultations restantes : <strong>{MAX_VIEWS - views}</strong> / {MAX_VIEWS}
+                        </p>
+                        <button style={button} onClick={reveal}>
                           Découvrir à qui j'offre 🎁
                         </button>
                       </>
