@@ -35,6 +35,14 @@ Margot;Foyer5
 Julien;Foyer6
 Claudia;Foyer6
 Camille;Foyer6
+Antoine (petit);Foyer6
+Lucille;Foyer7
+Mathieu;Foyer7
+Louenn;Foyer7
+Antoine;Foyer8
+Léah;Foyer8
+Zoé;Foyer8
+Emilie;Foyer8
 `;
 
 //  Le tirage dépend de ce mot. Tant qu'il ne change pas,
