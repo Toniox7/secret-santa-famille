@@ -97,67 +97,98 @@ export default function SecretSantaApp() {
     setRevealed(false);
   };
 
+  // Participants regroupés par foyer, pour la colonne de côté
+  const households = React.useMemo(() => {
+    const groups = {};
+    people.forEach((p) => {
+      const key = p.household || "Sans foyer";
+      (groups[key] = groups[key] || []).push(p.name);
+    });
+    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b, "fr", { numeric: true }));
+  }, [people]);
+
   return (
     <div style={{ minHeight: "100vh", background: "#f1f5f9", padding: "30px 16px", boxSizing: "border-box" }}>
-      <div style={{ maxWidth: "520px", margin: "0 auto" }}>
-        <h1 style={{ textAlign: "center" }}>🎅 Secret Santa en famille</h1>
+      <div style={{ maxWidth: "1000px", margin: "0 auto" }}>
+        <h1 style={{ textAlign: "center", marginBottom: "4px" }}>🎅 Secret Santa</h1>
+        <h2 style={{ textAlign: "center", marginTop: 0, color: "#c0392b", fontWeight: 600 }}>
+          🏡 Chez Toutoune
+        </h2>
         <p style={{ textAlign: "center", color: "#475569" }}>
           Le tirage est fait : personne ne tombe sur soi-même ni sur quelqu'un de son foyer.
         </p>
 
-        {error ? (
-          <div style={{ ...card, color: "#c0392b", fontWeight: 600 }}>{error}</div>
-        ) : (
-          <div style={card}>
-            <h2 style={{ marginTop: 0 }}>🤫 Consultation secrète</h2>
-            <p>Choisis ton prénom :</p>
-            <select
-              value={selected}
-              onChange={(e) => choose(e.target.value)}
-              style={{ width: "100%", padding: "12px", fontSize: "16px", borderRadius: "8px" }}
-            >
-              <option value="">— Qui es-tu ? —</option>
-              {sortedNames.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "flex-start" }}>
+          {/* Colonne principale : consultation secrète */}
+          <div style={{ flex: "2 1 380px", minWidth: 0 }}>
+            {error ? (
+              <div style={{ ...card, color: "#c0392b", fontWeight: 600 }}>{error}</div>
+            ) : (
+              <div style={card}>
+                <h2 style={{ marginTop: 0 }}>🤫 Consultation secrète</h2>
+                <p>Choisis ton prénom :</p>
+                <select
+                  value={selected}
+                  onChange={(e) => choose(e.target.value)}
+                  style={{ width: "100%", padding: "12px", fontSize: "16px", borderRadius: "8px" }}
+                >
+                  <option value="">— Qui es-tu ? —</option>
+                  {sortedNames.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
 
-            {selected && (
-              <div
-                style={{
-                  marginTop: "20px",
-                  border: "1px solid #e2e8f0",
-                  padding: "20px",
-                  borderRadius: "10px",
-                  textAlign: "center",
-                }}
-              >
-                <h3 style={{ marginTop: 0 }}>Bonjour {selected} !</h3>
-                {!revealed ? (
-                  <>
-                    <p>Vérifie que personne ne regarde ton écran…</p>
-                    <button style={button} onClick={() => setRevealed(true)}>
-                      Découvrir à qui j'offre 🎁
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <p>🎁 Tu dois offrir un cadeau à :</p>
-                    <h2 style={{ fontSize: "32px", color: "#c0392b", margin: "10px 0" }}>{draw[selected]}</h2>
-                    <button
-                      style={{ ...button, background: "#334155", fontSize: "14px", marginTop: "10px" }}
-                      onClick={() => choose("")}
-                    >
-                      Masquer
-                    </button>
-                  </>
+                {selected && (
+                  <div
+                    style={{
+                      marginTop: "20px",
+                      border: "1px solid #e2e8f0",
+                      padding: "20px",
+                      borderRadius: "10px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <h3 style={{ marginTop: 0 }}>Bonjour {selected} !</h3>
+                    {!revealed ? (
+                      <>
+                        <p>Vérifie que personne ne regarde ton écran…</p>
+                        <button style={button} onClick={() => setRevealed(true)}>
+                          Découvrir à qui j'offre 🎁
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p>🎁 Tu dois offrir un cadeau à :</p>
+                        <h2 style={{ fontSize: "32px", color: "#c0392b", margin: "10px 0" }}>{draw[selected]}</h2>
+                        <button
+                          style={{ ...button, background: "#334155", fontSize: "14px", marginTop: "10px" }}
+                          onClick={() => choose("")}
+                        >
+                          Masquer
+                        </button>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}
           </div>
-        )}
+
+          {/* Colonne de côté : liste des participants */}
+          <aside style={{ ...card, flex: "1 1 260px" }}>
+            <h2 style={{ marginTop: 0 }}>👨‍👩‍👧‍👦 Participants ({people.length})</h2>
+            {households.map(([household, names]) => (
+              <div key={household} style={{ marginBottom: "14px" }}>
+                <div style={{ fontWeight: 700, color: "#c0392b", fontSize: "14px", marginBottom: "4px" }}>
+                  {household}
+                </div>
+                <div style={{ color: "#334155", lineHeight: 1.6 }}>{names.join(" · ")}</div>
+              </div>
+            ))}
+          </aside>
+        </div>
       </div>
     </div>
   );
